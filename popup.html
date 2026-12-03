@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>FPS Control</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      min-width: 260px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      color: #1f2937;
+      background: #ffffff;
+    }
+
+    .status {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      line-height: 1.4;
+      border: 1px solid #e5e7eb;
+      background: #f9fafb;
+      color: #374151;
+    }
+
+    .status.ok {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+
+    .status.error {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-top: 4px;
+      flex-shrink: 0;
+      background: #9ca3af;
+    }
+
+    .status.ok .status-dot {
+      background: #10b981;
+    }
+
+    .status.error .status-dot {
+      background: #ef4444;
+    }
+
+    .status-title {
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .status-detail {
+      margin-top: 2px;
+      font-size: 11px;
+      opacity: 0.9;
+      word-break: break-word;
+    }
+
+    .controls.disabled {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .row {
+      margin-bottom: 10px;
+    }
+
+    .row:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    #fpsValue {
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div id="statusBox" class="status">
+    <span class="status-dot"></span>
+    <div>
+      <div id="statusTitle" class="status-title">Verificando página...</div>
+      <div id="statusDetail" class="status-detail"></div>
+    </div>
+  </div>
+
+  <div id="controls" class="controls disabled">
+    <div class="row">
+      <label><input type="checkbox" id="fpsEnabled" disabled> Activar límite de FPS</label>
+    </div>
+    <div class="row">
+      <label for="fpsSlider">Límite: <span id="fpsValue">30</span> FPS</label>
+      <input type="range" id="fpsSlider" min="10" max="60" step="5" value="30" disabled>
+    </div>
+  </div>
+
+  <script src="js/popup.js"></script>
+</body>
+</html>
