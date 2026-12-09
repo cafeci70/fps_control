@@ -55,14 +55,20 @@ window.addEventListener('DOMContentLoaded', async function () {
         if (typeof window.requestAnimationFrame !== 'function' || typeof window.cancelAnimationFrame !== 'function') {
             return { supported: false, reason: 'no_raf' };
         }
-        if (!String(window.requestAnimationFrame).includes('[native code]')) {
-            return { supported: false, reason: 'modified_raf' };
-        }
-        var targetHost = Object.prototype.hasOwnProperty.call(window, 'requestAnimationFrame')
-            ? window
-            : (typeof Window !== 'undefined' && Window.prototype ? Window.prototype : window);
-        var desc = Object.getOwnPropertyDescriptor(targetHost, 'requestAnimationFrame');
-        if (desc && !desc.writable && !desc.configurable) {
+        var getHost = function (prop) {
+            if (Object.prototype.hasOwnProperty.call(window, prop)) return window;
+            if (typeof Window !== 'undefined' && Window.prototype && Object.prototype.hasOwnProperty.call(Window.prototype, prop)) {
+                return Window.prototype;
+            }
+            return window;
+        };
+        var isModifiable = function (prop) {
+            var host = getHost(prop);
+            var desc = Object.getOwnPropertyDescriptor(host, prop);
+            if (!desc) return Object.isExtensible(host);
+            return Boolean(desc.writable || desc.configurable);
+        };
+        if (!isModifiable('requestAnimationFrame') || !isModifiable('cancelAnimationFrame')) {
             return { supported: false, reason: 'locked_raf' };
         }
         return { supported: true };
@@ -98,8 +104,6 @@ window.addEventListener('DOMContentLoaded', async function () {
         switch (reason) {
             case 'no_raf':
                 return 'Esta página no utiliza requestAnimationFrame.';
-            case 'modified_raf':
-                return 'La página ya modificó requestAnimationFrame y no permite sobreescribirlo.';
             case 'locked_raf':
                 return 'requestAnimationFrame está bloqueado en esta página.';
             default:

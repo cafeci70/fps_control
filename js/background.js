@@ -20,6 +20,7 @@ function patch(f, k) {
     }
 
     const _ReflectApply = Reflect.apply;
+    const _ReflectGet = Reflect.get;
     const _hasOwn = Object.prototype.hasOwnProperty;
     const _defineProp = Object.defineProperty;
     const _getDesc = Object.getOwnPropertyDescriptor;
@@ -42,28 +43,51 @@ function patch(f, k) {
         return;
     }
 
-    if (!_toString.call(raf).includes('[native code]')) {
-        return;
-    }
-
     // Actualiza o restaura un Proxy ya instalado usando la clave secreta, sin postMessage ni propiedades marcadoras
     if (k) {
         try {
-            const probe = _ReflectApply(raf, window, [{ [k]: f }]);
-            if (probe === -1) {
+            const ctrl = raf[k];
+            if (typeof ctrl === 'function') {
+                ctrl(f);
                 return;
             }
         } catch (e) {
-            // El requestAnimationFrame nativo lanza TypeError -> aún no está parcheado
+            // Ignorar si leer la propiedad lanza error
         }
     }
 
     if (f <= 0) return;
 
+    const isModifiable = (host, desc) => {
+        if (!desc) return Object.isExtensible(host);
+        return Boolean(desc.writable || desc.configurable);
+    };
+
+    const installProp = (host, prop, desc, proxy) => {
+        if (desc && 'value' in desc) {
+            _defineProp(host, prop, { ...desc, value: proxy });
+        } else {
+            _defineProp(host, prop, {
+                value: proxy,
+                writable: true,
+                enumerable: desc ? !!desc.enumerable : true,
+                configurable: true
+            });
+        }
+    };
+
+    const restoreProp = (host, prop, desc, proxy) => {
+        if (host[prop] !== proxy) return;
+        if (desc) {
+            _defineProp(host, prop, desc);
+        } else {
+            delete host[prop];
+        }
+    };
+
     const rafDesc = _getDesc(rafHost, 'requestAnimationFrame');
     const cafDesc = _getDesc(cafHost, 'cancelAnimationFrame');
-    if (rafDesc && !rafDesc.writable && !rafDesc.configurable) return;
-    if (cafDesc && !cafDesc.writable && !cafDesc.configurable) return;
+    if (!isModifiable(rafHost, rafDesc) || !isModifiable(cafHost, cafDesc)) return;
 
     const _setTimeout = window.setTimeout.bind(window);
     const _clearTimeout = window.clearTimeout.bind(window);
@@ -93,14 +117,10 @@ function patch(f, k) {
 
     function restore() {
         try {
-            if (rafHost.requestAnimationFrame === rafProxy) {
-                _defineProp(rafHost, 'requestAnimationFrame', { ...rafDesc, value: raf });
-            }
-            if (cafHost.cancelAnimationFrame === cafProxy) {
-                _defineProp(cafHost, 'cancelAnimationFrame', { ...cafDesc, value: caf });
-            }
-            if (toStringProxy && Function.prototype.toString === toStringProxy) {
-                _defineProp(Function.prototype, 'toString', { ...toStringDesc, value: _toString });
+            restoreProp(rafHost, 'requestAnimationFrame', rafDesc, rafProxy);
+            restoreProp(cafHost, 'cancelAnimationFrame', cafDesc, cafProxy);
+            if (toStringProxy) {
+                restoreProp(Function.prototype, 'toString', toStringDesc, toStringProxy);
             }
         } catch (e) {
             // Ignorar si las propiedades quedaron bloqueadas
@@ -108,22 +128,19 @@ function patch(f, k) {
     }
 
     const rafProxy = new Proxy(raf, {
-        apply(target, thisArg, args) {
-            if (
-                k &&
-                args.length === 1 &&
-                args[0] &&
-                typeof args[0] === 'object' &&
-                _hasOwn.call(args[0], k)
-            ) {
-                const v = args[0][k];
-                if (v > 0) {
-                    delay = 1000 / v;
-                } else {
-                    restore();
-                }
-                return -1;
+        get(target, prop, receiver) {
+            if (k && prop === k) {
+                return (v) => {
+                    if (v > 0) {
+                        delay = 1000 / v;
+                    } else {
+                        restore();
+                    }
+                };
             }
+            return _ReflectGet(target, prop, receiver);
+        },
+        apply(target, thisArg, args) {
 
             if (thisArg !== undefined && thisArg !== window) {
                 return _ReflectApply(target, thisArg, args);
@@ -186,7 +203,7 @@ function patch(f, k) {
         }
     });
 
-    if (toStringDesc && (toStringDesc.writable || toStringDesc.configurable)) {
+    if (isModifiable(Function.prototype, toStringDesc)) {
         toStringProxy = new Proxy(_toString, {
             apply(target, thisArg, args) {
                 if (spoofed.has(thisArg)) {
@@ -195,16 +212,22 @@ function patch(f, k) {
                 return _ReflectApply(target, thisArg, args);
             }
         });
-        spoofed.set(rafProxy, 'function requestAnimationFrame() { [native code] }');
-        spoofed.set(cafProxy, 'function cancelAnimationFrame() { [native code] }');
-        spoofed.set(toStringProxy, 'function toString() { [native code] }');
+        let rafStr = 'function requestAnimationFrame() { [native code] }';
+        let cafStr = 'function cancelAnimationFrame() { [native code] }';
+        let toStrStr = 'function toString() { [native code] }';
+        try { rafStr = _toString.call(raf); } catch (e) {}
+        try { cafStr = _toString.call(caf); } catch (e) {}
+        try { toStrStr = _toString.call(_toString); } catch (e) {}
+        spoofed.set(rafProxy, rafStr);
+        spoofed.set(cafProxy, cafStr);
+        spoofed.set(toStringProxy, toStrStr);
     }
 
     try {
-        _defineProp(rafHost, 'requestAnimationFrame', { ...rafDesc, value: rafProxy });
-        _defineProp(cafHost, 'cancelAnimationFrame', { ...cafDesc, value: cafProxy });
+        installProp(rafHost, 'requestAnimationFrame', rafDesc, rafProxy);
+        installProp(cafHost, 'cancelAnimationFrame', cafDesc, cafProxy);
         if (toStringProxy) {
-            _defineProp(Function.prototype, 'toString', { ...toStringDesc, value: toStringProxy });
+            installProp(Function.prototype, 'toString', toStringDesc, toStringProxy);
         }
     } catch (e) {
         restore();
